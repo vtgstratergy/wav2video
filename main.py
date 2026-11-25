@@ -74,6 +74,9 @@ def _parse_args(argv) -> Dict[str, Any]:
         "script_only": False,  # CHỈ XUẤT KỊCH BẢN ĐỂ COPY DÁN VÀO ELEVENLABS / CAPCUT
         "aspect": "9:16",  # 9:16 CHO TIKTOK/SHORTS, 16:9 CHO YOUTUBE
         "topic": "",
+        "narrative": "auto",  # MÔ HÌNH DẪN CHUYỆN (13 NARRATIVE MODELS)
+        "expert": "auto",  # CHUYÊN GIA DẪN DẮT (14 DOMAIN EXPERT LENSES)
+        "ui": "auto",  # QUY CHUẨN THỊ GIÁC (6 VISUAL UI PARADIGMS)
     }
     words = []
     it = iter(argv)
@@ -118,6 +121,12 @@ def _parse_args(argv) -> Dict[str, Any]:
                 opts["clips"] = 4
         elif a == "--model":
             opts["model"] = next(it, "auto").strip().lower()
+        elif a in ("--narrative", "--narrative-model"):
+            opts["narrative"] = next(it, "auto").strip().lower()
+        elif a in ("--expert", "--domain-expert"):
+            opts["expert"] = next(it, "auto").strip().lower()
+        elif a in ("--ui", "--visual-ui", "--ui-style"):
+            opts["ui"] = next(it, "auto").strip().lower()
         elif a in ("--batch", "--queue"):
             opts["batch"] = next(it, "").strip()
         elif a == "--ingest":
@@ -342,7 +351,13 @@ def main():
         if opts.get("script_only"):
             from graph.broll_director import generate_broll_script
             from config.settings import WORKSPACE_DIR
-            script_data = generate_broll_script(topic=topic_input, duration_mins=opts["duration"])
+            script_data = generate_broll_script(
+                topic=topic_input,
+                duration_mins=opts["duration"],
+                narrative_model=opts.get("narrative", "auto"),
+                domain_expert=opts.get("expert", "auto"),
+                visual_ui_model=opts.get("ui", "auto"),
+            )
             full_text = "\n\n".join(
                 (s.get("narration_vn") or s.get("content") or s.get("narration") or s.get("text") or "").strip()
                 for s in script_data.get("sections", [])
@@ -370,6 +385,9 @@ def main():
             aspect_ratio=opts["aspect"],
             sub_style=opts["sub_style"],
             script_file=opts.get("script_file") or None,
+            narrative_model=opts.get("narrative", "auto"),
+            domain_expert=opts.get("expert", "auto"),
+            visual_ui_model=opts.get("ui", "auto"),
         )
         return
 

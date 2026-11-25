@@ -744,7 +744,6 @@ def synthesize_scene_voiceover(
         voice_name = str(kwargs["voice"])
     wav_path = _resolve_wav_path(output_filename)
     wav_path.parent.mkdir(parents=True, exist_ok=True)
-    import torch
 
     v_key = voice_name.lower().strip()
     profile = VOICE_PROFILES.get(v_key, VOICE_PROFILES["vanthanhthu"])
@@ -845,6 +844,13 @@ def synthesize_scene_voiceover(
             cursor += dur + eff_gap
 
     if not clone_done and not use_edge:
+        try:
+            import torch
+        except ImportError:
+            raise RuntimeError(
+                "Chế độ giọng đọc VITS/MMS yêu cầu thư viện PyTorch ('pip install torch'). "
+                "Khuyến nghị: Sử dụng giọng Edge-TTS ('vanthanhthu', 'hoaimy', 'namminh') để chạy trực tiếp không cần PyTorch."
+            )
         model, tokenizer = _get_local_vits_vietnamese_model()
         vits_sr = int(model.config.sampling_rate)
         working_sr = vits_sr

@@ -1,13 +1,17 @@
-# Bảo mật: Tuyệt đối KHÔNG đẩy file .env chứa API Keys lên GitHub
+﻿# Báº£o máº­t: Tuyá»‡t Ä‘á»‘i KHÃ”NG Ä‘áº©y file .env chá»©a API Keys lÃªn GitHub
 .env
 .env.local
 .env.*.local
 !.env.example
+credentials.json
+client_secret*.json
+*.pem
+*.key
 
-# Thư mục đầu ra Video, Audio (giữ lại các file .sqlite và cấu hình trong workspace/)
+# ThÆ° má»¥c Ä‘áº§u ra Video, Audio (giá»¯ láº¡i cÃ¡c file .sqlite vÃ  cáº¥u hÃ¬nh trong workspace/)
 workspace/*
-!workspace/*.sqlite
 !workspace/*.json
+workspace/script_working_*.json
 !workspace/voice-preview.mp3
 workspace/logs/
 *.log
@@ -18,26 +22,31 @@ assets/continuity_state/
 !assets/bgm/*.mp3
 *.wav
 *.avi
+*.mkv
+*.webm
+*.mov
+*.m4a
+*.aac
 *.ass
+*.srt
 *.sqlite
-!workspace/*.sqlite
 *.sqlite3
 *.db
 
-# Sách đầu vào cho RAG (tránh đẩy file sách bản quyền lên repo)
+# SÃ¡ch Ä‘áº§u vÃ o cho RAG (trÃ¡nh Ä‘áº©y file sÃ¡ch báº£n quyá»n lÃªn repo)
 *.epub
 *.pdf
 *.docx
 books/
 
-# Models weights (tránh đẩy file nặng >100MB lên GitHub)
+# Models weights (trÃ¡nh Ä‘áº©y file náº·ng >100MB lÃªn GitHub)
 models/**/*.safetensors
 models/**/*.pt
 models/**/*.pth
 models/**/*.bin
 models/**/*.onnx
 
-# Python cache & môi trường ảo
+# Python cache & mÃ´i trÆ°á»ng áº£o
 __pycache__/
 *.py[cod]
 *$py.class
@@ -48,6 +57,10 @@ env/
 .idea/
 .vscode/
 
-# Thư mục git ngoài
-external/
+# OS rÃ¡c
+Thumbs.db
+Desktop.ini
+.DS_Store
 
+# ThÆ° má»¥c git ngoÃ i
+external/

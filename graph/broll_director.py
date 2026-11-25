@@ -36,6 +36,13 @@ import imageio_ffmpeg
 from config.settings import WORKSPACE_DIR, VIDEO_FPS
 from graph.audio_sync import synthesize_scene_voiceover
 from graph.llm_client import call_gemini_thinking_structured
+from prompts.architect_prompt import (
+    resolve_architect_config,
+    routing_decision,
+    ANTI_ABRUPT_ENDING_THEORIES,
+    VISUAL_UI_MODELS,
+    VOICE_PROFILES_THEORY,
+)
 
 
 # =====================================================================
@@ -358,19 +365,22 @@ NARRATIVE_HOOK_STYLES = [
 
 
 # =====================================================================
-# 2. SOẠN KỊCH BẢN DÀI 3P - 5P VỚI LLM
+# 2. SOẠN KỊCH BẢN DÀI 3P - 5P VỚI LLM (TÍCH HỢP ARCHITECT PROMPT 5 LỚP)
 # =====================================================================
 def generate_broll_script(
     topic: str,
     duration_mins: float = 3.0,
     model: str = "auto",
+    narrative_model: str = "auto",
+    domain_expert: str = "auto",
+    visual_ui_model: str = "auto",
 ) -> Dict[str, Any]:
     """
     LLM viết kịch bản tài liệu dài theo số phút yêu cầu:
     - 3 phút: ~400-420 từ, 10-12 phân đoạn
     - 5 phút: ~670-700 từ, 18-22 phân đoạn
     - Pacing tự nhiên: ~135 từ/phút (tốc độ chuẩn 1.15x giúp giọng đọc tròn vành rõ chữ, không bị méo tiếng).
-    - Biến hóa phong cách mở màn (Hook) linh hoạt, loại bỏ hoàn toàn các câu sáo rỗng như "Bạn có biết...".
+    - Tích hợp Architect Prompt 5 lớp: 14 Domain Experts, 13 Narrative Models, 10 Quy tắc Anti-Abrupt Ending, 6 Visual UI Paradigms.
     """
     import random
 
@@ -378,8 +388,34 @@ def generate_broll_script(
     num_sections = max(4, int(duration_mins * 3.5))
     chosen_hook = random.choice(NARRATIVE_HOOK_STYLES)
 
+    # 1. Định tuyến Architect Config
+    try:
+        arch_cfg = resolve_architect_config(
+            user_request=topic,
+            narrative_model=narrative_model,
+            domain_expert=domain_expert,
+            visual_ui_model=visual_ui_model,
+        )
+    except Exception as e:
+        print(f"⚠️ [Architect] Không thể định tuyến cấu hình ({e}), dùng cấu hình mặc định.")
+        arch_cfg = {
+            "narrative_model": "deep_dive_documentary",
+            "domain_expert": "historian_archaeologist",
+            "visual_ui_model": "editorial_mixed_media",
+            "anti_abrupt_ending": "peak_end_rule",
+            "voice_profile": "investigative_baritone",
+        }
+
+    expert_role = arch_cfg.get("domain_expert", "historian_archaeologist")
+    expert_lens = arch_cfg.get("domain_expert_lens", "Góc nhìn chuyên gia phân tích đa chiều")
+    model_name = arch_cfg.get("narrative_model", "deep_dive_documentary")
+    ui_style_rule = arch_cfg.get("visual_ui_rule", "Phong cách hình ảnh điện ảnh tài liệu 4K sắc nét")
+    ending_theories = ANTI_ABRUPT_ENDING_THEORIES
+
     system_instruction = (
-        "Bạn là Đạo diễn kiêm Nhà biên kịch xuất sắc nhất về phim tài liệu điều tra, khoa học bí ẩn và lịch sử điện ảnh. "
+        f"Bạn là {expert_role}. {expert_lens}\n"
+        f"Mô hình dẫn chuyện chủ đạo: {model_name}.\n"
+        f"Quy chuẩn thị giác (Visual UI Style): {ui_style_rule}\n"
         "Phong cách viết của bạn mang đậm tính điện ảnh (cinematic), nghẹt thở, sắc bén và sâu cay như các bộ phim tài liệu đoạt giải của HBO/Netflix. "
         "Bạn TUYỆT ĐỐI NÓI KHÔNG với sự sáo rỗng, buồn ngủ hay các khuôn mẫu rẻ tiền. "
         "Nhiệm vụ của bạn là soạn kịch bản chi tiết, đạt đúng thời lượng và số từ yêu cầu. "
@@ -388,6 +424,9 @@ def generate_broll_script(
 
     prompt = f"""Hãy viết kịch bản phim tài liệu điện ảnh sâu sắc, giật gân và cuốn hút cho chủ đề sau:
 CHỦ ĐỀ: "{topic}"
+CHUYÊN GIA DẪN DẮT: {expert_role} (Lăng kính: {expert_lens})
+MÔ HÌNH DẪN CHUYỆN (NARRATIVE MODEL): {model_name}
+QUY CHUẨN THỊ GIÁC: {ui_style_rule}
 
 PHONG CÁCH MỞ MÀN (HOOK) YÊU CẦU CHO VIDEO NÀY:
 👉 Thể loại Hook: {chosen_hook["name"]}
@@ -408,6 +447,14 @@ PHONG CÁCH MỞ MÀN (HOOK) YÊU CẦU CHO VIDEO NÀY:
    • "Bản án diệt vong 560 ngày: Sự sụp đổ của một đế chế hoàn hảo"
    • "Bí ẩn rợn người đằng sau thí nghiệm Universe 25: Lời cảnh báo cho nhân loại"
 
+🎯 QUY TẮC KẾT PHIM CHỐNG HẪNG HỤT (ANTI-ABRUPT ENDING FRAMEWORK - 10 NGUYÊN TẮC):
+1. Peak-End Rule (Kahneman): Đỉnh cao trào cảm xúc dồn vào 15s cuối, để lại dư âm nhận thức choáng ngợp.
+2. Zeigarnik Closed Loop: Mở vòng lặp tò mò ở Hook thì PHẢI đóng trọn vẹn ở phân đoạn kết thúc.
+3. Bookend Callback: Câu kết thúc phải phản chiếu lại hình ảnh hoặc câu hỏi ở phân đoạn 1.
+4. Catharsis (Aristotle): Cung cấp sự giải phóng cảm xúc trọn vẹn, không cắt cụt bất thình lình.
+5. Semantic Dissolve: Nhịp điệu câu chữ chậm dần, uy lực và trầm lắng ở 2 câu cuối.
+CẤM TUYỆT ĐỐI kết thúc lấp lửng, cấm "Hãy like và share", "Hẹn gặp lại ở video sau"!
+
 YÊU CẦU THỜI LƯỢNG & ĐỘ DÀI:
 - Thời lượng mục tiêu: {duration_mins:.1f} phút.
 - Tốc độ đọc: 1.15x chuẩn tài liệu (~135 từ tiếng Việt/phút để người nghe thấm từng câu chữ, giọng đọc trầm ổn, uy lực).
@@ -419,7 +466,7 @@ CẤU TRÚC KỊCH BẢN KỂ CHUYỆN ĐIỆN ẢNH:
 2. Đoạn 2-4 (Bối cảnh & Dữ liệu chấn động): Đưa ra các mốc thời gian, nhân vật, tọa độ hoặc sự kiện mở đầu với các con số chính xác.
 3. Đoạn 5-{num_sections - 3} (Bí ẩn & Sự tha hóa/Nghịch lý): Đi sâu vào các chi tiết kỳ dị, biến đổi hành vi, nghịch lý khoa học hoặc chứng cứ chấn động.
 4. Đoạn {num_sections - 2}-{num_sections - 1} (Cao trào / Điểm uốn diệt vong): Khoảnh khắc sụp đổ không thể đảo ngược hoặc giả thuyết gây sốc nhất.
-5. Đoạn cuối (Đúc kết & Câu chốt triết lý): Lời kết cảnh tỉnh sâu cay, liên hệ trực diện tới số phận của xã hội hiện đại khiến người xem phải suy ngẫm và tranh luận.
+5. Đoạn cuối (Đúc kết & Kết thúc chống hẫng): Tuân thủ nghiêm ngặt Anti-Abrupt Ending, câu chốt mang tính triết lý sâu cay, để lại khoảng lặng suy ngẫm chấn động.
 
 YÊU CẦU VỀ TÌM KIẾM B-ROLL FOOTAGE:
 - Trong trường `broll_search_queries`: Hãy gợi ý 3 đến 5 cụm từ tìm kiếm video tư liệu bằng tiếng Anh (chất lượng cao 4K, b-roll, drone shot, cinematic timelapse) liên quan mật thiết đến chủ đề để hệ thống tự động tải footage minh họa trên YouTube.
@@ -427,6 +474,8 @@ YÊU CẦU VỀ TÌM KIẾM B-ROLL FOOTAGE:
 
     print(f"\n[B-Roll Director] Đang yêu cầu LLM soạn kịch bản {duration_mins:.1f} phút (~{target_words} từ, {num_sections} phân đoạn)...")
     print(f"🎬 Phong cách dẫn chuyện (Hook): {chosen_hook['name']}")
+    print(f"🏛️ Chuyên gia & Mô hình       : {expert_role} | {model_name}")
+    print(f"🎨 Visual UI Style           : {arch_cfg.get('visual_ui_model', 'editorial_mixed_media')}")
     result = call_gemini_thinking_structured(
         prompt=prompt,
         response_schema=BROLL_SCRIPT_SCHEMA,
@@ -446,6 +495,8 @@ YÊU CẦU VỀ TÌM KIẾM B-ROLL FOOTAGE:
     result["sections"] = sections
     total_words = sum(len(s.get("narration_vn", "").split()) for s in sections)
     result["actual_word_count"] = total_words
+    result["architect_config"] = arch_cfg
+    result["routing_decision"] = routing_decision(arch_cfg)
 
     print(f"✅ Kịch bản đã sẵn sàng: \"{result.get('title')}\"")
     print(f"   • Số phân đoạn : {len(sections)}")
@@ -634,6 +685,7 @@ def fetch_broll_footage(
     min_total_duration_sec: float = 60.0,
     topic: str = "",
     aspect_ratio: str = "9:16",
+    visual_ui_style: str = "",
 ) -> List[Path]:
     """
     Tự động tìm kiếm và tải B-roll video:
@@ -694,6 +746,16 @@ def fetch_broll_footage(
         if q and q.strip() and q.strip() not in combined_queries:
             combined_queries.append(q.strip())
 
+    # Thêm gợi ý từ Visual UI Style nếu có
+    if visual_ui_style:
+        style_lower = visual_ui_style.lower()
+        if "manim" in style_lower or "math" in style_lower:
+            combined_queries.append("mathematical animation 3blue1brown dark mode 4k")
+        elif "retro" in style_lower or "blueprint" in style_lower:
+            combined_queries.append("vintage technical blueprint archival footage 4k")
+        elif "cyber" in style_lower or "matrix" in style_lower:
+            combined_queries.append("cyberpunk digital hud neural network 4k")
+
     # Chỉ bổ sung từ điển dự phòng nếu LLM trả về ít hơn 2 từ khóa
     if len(combined_queries) < 2:
         for en_q in _translate_topic_to_english_queries(topic_text):
@@ -715,7 +777,7 @@ def fetch_broll_footage(
             f"ytsearch6:{clean_q}",
         ]
         try:
-            res_meta = subprocess.run(search_cmd, capture_output=True, text=True, timeout=25)
+            res_meta = subprocess.run(search_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25)
             if res_meta.returncode == 0 and res_meta.stdout.strip():
                 for line in res_meta.stdout.splitlines():
                     parts = line.strip().split("\t")
@@ -770,7 +832,7 @@ def fetch_broll_footage(
                     f"https://www.youtube.com/watch?v={vid_id}",
                 ]
                 try:
-                    res_dl = subprocess.run(dl_cmd, capture_output=True, text=True, timeout=50)
+                    res_dl = subprocess.run(dl_cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=50)
                     for f in footage_dir.iterdir():
                         if f.is_file() and f.suffix.lower() in valid_exts and f.stat().st_size > 500_000:
                             if not f.name.startswith("broll_topic_") and f not in downloaded_files:
@@ -869,7 +931,7 @@ def _get_video_duration(video_path: Path) -> float:
     cmd = [
         ff, "-i", str(video_path),
     ]
-    res = subprocess.run(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    res = subprocess.run(cmd, stderr=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
     m = re.search(r"Duration:\s*(\d+):(\d+):(\d+\.\d+)", res.stderr)
     if m:
         hours, mins, secs = float(m.group(1)), float(m.group(2)), float(m.group(3))
@@ -909,9 +971,14 @@ def assemble_broll_video(
     run_dir: Path,
     aspect_ratio: str = "9:16",
     shot_duration: float = 4.0,
+    sections: Optional[List[Dict[str, Any]]] = None,
+    timings: Optional[List[Tuple[float, float]]] = None,
 ) -> Path:
     """
-    Cắt và đan xen các đoạn B-roll 3s - 5s để phủ kín toàn bộ thời lượng audio.
+    Cắt và đan xen các đoạn B-roll để phủ kín toàn bộ thời lượng audio.
+    - HỖ TRỢ ĐẶC BIỆT: Nếu phân cảnh nào có `media_path` tùy chọn (ảnh hoặc video do người dùng chỉ định),
+      hệ thống sẽ ưu tiên dùng 100% media đó cho đúng phân cảnh và thời lượng thuyết minh của nó.
+    - Các phân cảnh không có media riêng sẽ tiếp tục sử dụng B-roll tư liệu tải về tự động.
     - Chuẩn hóa về độ phân giải yêu cầu:
       + 9:16: 1080x1920 (TikTok/Shorts/Reels)
       + 16:9: 1920x1080 (YouTube/Facebook)
@@ -923,78 +990,203 @@ def assemble_broll_video(
     cuts_dir = run_dir / "cuts"
     cuts_dir.mkdir(parents=True, exist_ok=True)
 
-    # Thu thập thời lượng từng video nguồn
+    # Thu thập thời lượng từng video nguồn B-roll
     footage_info: List[Dict[str, Any]] = []
     for fp in footage_files:
-        dur = _get_video_duration(fp)
-        footage_info.append({"path": fp, "duration": dur})
+        if fp.exists():
+            dur = _get_video_duration(fp)
+            footage_info.append({"path": fp, "duration": dur})
 
-    print(f"\n🎬 [B-Roll Video Assembler] Đang cắt ghép B-roll phủ kín {total_duration_sec:.1f}s (Khổ {aspect_ratio}: {target_w}x{target_h})...")
-
-    # Tạo danh sách các cut
-    current_time = 0.0
-    shot_index = 0
     cut_files: List[Path] = []
+    shot_index = 0
+    current_time = 0.0
 
-    while current_time < total_duration_sec:
-        rem = total_duration_sec - current_time
-        curr_shot_dur = min(shot_duration, rem)
-        if curr_shot_dur < 0.5:
-            break
+    # KIỂM TRA: Dựng theo cấu trúc phân cảnh nếu có sections & timings
+    has_section_timeline = bool(sections and timings and len(timings) >= len(sections))
 
-        # Chọn video nguồn luân phiên
-        src_meta = footage_info[shot_index % len(footage_info)]
-        src_path = src_meta["path"]
-        src_dur = max(curr_shot_dur + 1.0, src_meta["duration"])
+    if has_section_timeline:
+        print(f"\n🎬 [B-Roll Video Assembler] Dựng video theo cấu trúc {len(sections)} phân cảnh & thời lượng Audio...")
+        for idx, sec in enumerate(sections):
+            st, en = timings[idx]
+            sec_dur = max(0.5, en - st)
 
-        # Tính start time trong video nguồn để lấy các đoạn khác nhau (không lặp một chỗ)
-        # Sử dụng bước nhảy so le (stride)
-        stride = 6.5
-        start_sec = ((shot_index * stride) % max(1.0, (src_dur - curr_shot_dur - 1.0)))
-        # Bỏ qua 2s đầu để tránh màn đen hoặc tiêu đề
-        start_sec = max(2.0, start_sec)
+            # Kiểm tra xem phân cảnh này có custom media (ảnh hoặc video) do người dùng chọn không
+            custom_p = (sec.get("media_path") or sec.get("custom_media") or sec.get("media") or "").strip()
+            custom_file = Path(custom_p) if custom_p and Path(custom_p).is_file() else None
 
-        cut_filename = cuts_dir / f"cut_{shot_index:04d}.mp4"
+            if custom_file:
+                ext = custom_file.suffix.lower()
+                is_image = ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+                cut_filename = cuts_dir / f"cut_sec_{idx:04d}_{shot_index:04d}.mp4"
 
-        # Bộ lọc scale & crop chuyển sang 9:16 hoặc 16:9 sắc nét
-        vf = (
-            f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase,"
-            f"crop={target_w}:{target_h},setsar=1,fps={VIDEO_FPS}"
-        )
+                vf = (
+                    f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase,"
+                    f"crop={target_w}:{target_h},setsar=1,fps={VIDEO_FPS}"
+                )
 
-        cut_ok = False
-        attempt_start = start_sec
-        for attempt in range(5):
-            cmd = [
-                ff, "-y",
-                "-ss", f"{attempt_start:.2f}",
-                "-t", f"{curr_shot_dur:.2f}",
-                "-i", str(src_path),
-                "-vf", vf,
-                "-c:v", "libx264",
-                "-preset", "ultrafast",
-                "-crf", "22",
-                "-an",
-                str(cut_filename),
-            ]
-            res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            if res.returncode == 0 and cut_filename.exists() and _is_cut_usable(cut_filename):
-                cut_ok = True
-                break
-            # Nếu đoạn cắt bị đen hoặc lỗi, nhảy tới 4.5s tiếp theo để tìm khung hình sáng đẹp
-            attempt_start += 4.5
-            if attempt_start > (src_dur - curr_shot_dur - 1.0):
-                attempt_start = 3.0
+                if is_image:
+                    cmd = [
+                        ff, "-y",
+                        "-loop", "1",
+                        "-i", str(custom_file.resolve()),
+                        "-t", f"{sec_dur:.2f}",
+                        "-vf", vf,
+                        "-c:v", "libx264",
+                        "-preset", "ultrafast",
+                        "-pix_fmt", "yuv420p",
+                        "-r", str(VIDEO_FPS),
+                        "-an",
+                        str(cut_filename),
+                    ]
+                else:
+                    cmd = [
+                        ff, "-y",
+                        "-stream_loop", "-1",
+                        "-i", str(custom_file.resolve()),
+                        "-t", f"{sec_dur:.2f}",
+                        "-vf", vf,
+                        "-c:v", "libx264",
+                        "-preset", "ultrafast",
+                        "-pix_fmt", "yuv420p",
+                        "-r", str(VIDEO_FPS),
+                        "-an",
+                        str(cut_filename),
+                    ]
 
-        if cut_ok:
-            cut_files.append(cut_filename)
-            current_time += curr_shot_dur
-            shot_index += 1
-        else:
-            shot_index += 1
-            continue
+                res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                if res.returncode == 0 and cut_filename.exists():
+                    cut_files.append(cut_filename)
+                    current_time += sec_dur
+                    shot_index += 1
+                    print(f"   ├─ [Phân cảnh C{idx+1}] ✨ ĐÃ SỬ DỤNG MEDIA RIÊNG: {custom_file.name} ({sec_dur:.2f}s)")
+                    continue
+                else:
+                    print(f"   ⚠️ [Phân cảnh C{idx+1}] Lỗi xử lý media tùy chọn ({custom_file.name}), tự động dùng B-roll nền.")
 
-    print(f"   ├─ Đã tạo {len(cut_files)} phân đoạn B-roll liên tiếp.")
+            # Phân cảnh dùng B-roll tự động
+            if footage_info:
+                sub_time = 0.0
+                while sub_time < sec_dur:
+                    rem_sec = sec_dur - sub_time
+                    curr_shot_dur = min(shot_duration, rem_sec)
+                    if curr_shot_dur < 0.4:
+                        break
+
+                    src_meta = footage_info[shot_index % len(footage_info)]
+                    src_path = src_meta["path"]
+                    src_dur = max(curr_shot_dur + 1.0, src_meta["duration"])
+                    stride = 6.5
+                    start_sec = max(2.0, ((shot_index * stride) % max(1.0, (src_dur - curr_shot_dur - 1.0))))
+
+                    cut_filename = cuts_dir / f"cut_sec_{idx:04d}_{shot_index:04d}.mp4"
+                    vf = (
+                        f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase,"
+                        f"crop={target_w}:{target_h},setsar=1,fps={VIDEO_FPS}"
+                    )
+
+                    cut_ok = False
+                    attempt_start = start_sec
+                    for attempt in range(5):
+                        cmd = [
+                            ff, "-y",
+                            "-ss", f"{attempt_start:.2f}",
+                            "-t", f"{curr_shot_dur:.2f}",
+                            "-i", str(src_path),
+                            "-vf", vf,
+                            "-c:v", "libx264",
+                            "-preset", "ultrafast",
+                            "-crf", "22",
+                            "-pix_fmt", "yuv420p",
+                            "-r", str(VIDEO_FPS),
+                            "-an",
+                            str(cut_filename),
+                        ]
+                        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                        if res.returncode == 0 and cut_filename.exists() and _is_cut_usable(cut_filename):
+                            cut_ok = True
+                            break
+                        attempt_start += 4.5
+                        if attempt_start > (src_dur - curr_shot_dur - 1.0):
+                            attempt_start = 3.0
+
+                    if cut_ok:
+                        cut_files.append(cut_filename)
+                        sub_time += curr_shot_dur
+                        current_time += curr_shot_dur
+                    shot_index += 1
+            else:
+                # Nếu không có B-roll, tạo nền màu tối
+                cut_filename = cuts_dir / f"cut_sec_{idx:04d}_{shot_index:04d}.mp4"
+                cmd_black = [
+                    ff, "-y",
+                    "-f", "lavfi",
+                    "-i", f"color=c=#0f172a:s={target_w}x{target_h}:d={sec_dur:.2f}:r={VIDEO_FPS}",
+                    "-c:v", "libx264",
+                    "-preset", "ultrafast",
+                    "-pix_fmt", "yuv420p",
+                    "-r", str(VIDEO_FPS),
+                    "-an",
+                    str(cut_filename),
+                ]
+                subprocess.run(cmd_black, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                if cut_filename.exists():
+                    cut_files.append(cut_filename)
+                    current_time += sec_dur
+                    shot_index += 1
+
+    # DỰ PHÒNG HOẶC PHỦ KÍN PHẦN DÔI DƯ
+    if not cut_files or current_time < total_duration_sec:
+        if footage_info:
+            print(f"\n🎬 [B-Roll Video Assembler] Cắt ghép B-roll bổ trợ phủ kín {total_duration_sec:.1f}s...")
+            while current_time < total_duration_sec:
+                rem = total_duration_sec - current_time
+                curr_shot_dur = min(shot_duration, rem)
+                if curr_shot_dur < 0.5:
+                    break
+
+                src_meta = footage_info[shot_index % len(footage_info)]
+                src_path = src_meta["path"]
+                src_dur = max(curr_shot_dur + 1.0, src_meta["duration"])
+                stride = 6.5
+                start_sec = max(2.0, ((shot_index * stride) % max(1.0, (src_dur - curr_shot_dur - 1.0))))
+                cut_filename = cuts_dir / f"cut_{shot_index:04d}.mp4"
+
+                vf = (
+                    f"scale={target_w}:{target_h}:force_original_aspect_ratio=increase,"
+                    f"crop={target_w}:{target_h},setsar=1,fps={VIDEO_FPS}"
+                )
+
+                cut_ok = False
+                attempt_start = start_sec
+                for attempt in range(5):
+                    cmd = [
+                        ff, "-y",
+                        "-ss", f"{attempt_start:.2f}",
+                        "-t", f"{curr_shot_dur:.2f}",
+                        "-i", str(src_path),
+                        "-vf", vf,
+                        "-c:v", "libx264",
+                        "-preset", "ultrafast",
+                        "-crf", "22",
+                        "-pix_fmt", "yuv420p",
+                        "-r", str(VIDEO_FPS),
+                        "-an",
+                        str(cut_filename),
+                    ]
+                    res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    if res.returncode == 0 and cut_filename.exists() and _is_cut_usable(cut_filename):
+                        cut_ok = True
+                        break
+                    attempt_start += 4.5
+                    if attempt_start > (src_dur - curr_shot_dur - 1.0):
+                        attempt_start = 3.0
+
+                if cut_ok:
+                    cut_files.append(cut_filename)
+                    current_time += curr_shot_dur
+                shot_index += 1
+
+    print(f"   ├─ Đã tạo tổng cộng {len(cut_files)} phân đoạn video liên tiếp.")
 
     # Ghép tất cả các cuts bằng concat demuxer
     concat_list_file = run_dir / "concat_list.txt"
@@ -1008,19 +1200,19 @@ def assemble_broll_video(
         "-f", "concat",
         "-safe", "0",
         "-i", str(concat_list_file),
-        "-c", "copy",
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-pix_fmt", "yuv420p",
         str(merged_output),
     ]
     res_concat = subprocess.run(concat_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if res_concat.returncode != 0 or not merged_output.exists():
-        # Fallback encode lại
         fallback_cmd = [
             ff, "-y",
             "-f", "concat",
             "-safe", "0",
             "-i", str(concat_list_file),
-            "-c:v", "libx264",
-            "-preset", "veryfast",
+            "-c", "copy",
             str(merged_output),
         ]
         subprocess.run(fallback_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -1155,7 +1347,7 @@ def render_final_master_video(
         str(final_output),
     ]
 
-    res = subprocess.run(cmd, cwd=str(run_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    res = subprocess.run(cmd, cwd=str(run_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
     if res.returncode != 0:
         cmd_no_sub = [
             ff, "-y",
@@ -1178,6 +1370,149 @@ def render_final_master_video(
     return final_output
 
 
+def export_omnichannel_bundle(
+    final_video: Path,
+    script_data: Dict[str, Any],
+    timings: List[Dict[str, Any]],
+    run_dir: Path,
+    arch_cfg: Optional[Dict[str, Any]] = None,
+) -> Dict[str, str]:
+    """
+    Xuất bộ ấn phẩm đa kênh hoàn chỉnh (Omnichannel Social Publishing Bundle):
+    1. cover_9x16.jpg: Ảnh bìa tỷ lệ 9:16 (TikTok/Shorts/Reels) trích xuất tại điểm kịch tính nhất (giây thứ 3).
+    2. thumbnail_16x9.jpg: Ảnh thumbnail 16:9 (YouTube) với letterbox đen 2 bên (hoặc trích từ video gốc).
+    3. caption.txt: Tiêu đề giật gân, tóm tắt nội dung kịch tính và bộ hashtag chuyên sâu.
+    4. subtitles.srt: Tệp phụ đề rời chuẩn thời gian SubRip.
+    5. credits.txt: Giấy phép tư liệu B-roll, thông tin bản quyền và nguồn tham khảo.
+    6. post_metadata.json: Toàn bộ thông tin cấu hình kịch bản, thời lượng, voice, architect config.
+    """
+    ff = _get_ffmpeg_bin()
+    bundle_files: Dict[str, str] = {}
+    title = script_data.get("title", "Video Tài Liệu Chuyên Sâu")
+    summary = script_data.get("topic_summary_vn", "")
+    sections = script_data.get("sections", [])
+
+    print("\n📦 [Omnichannel Bundle] Đang khởi tạo bộ ấn phẩm đăng tải đa kênh (Covers, Caption, SRT, Metadata)...")
+
+    # 1. Trích xuất Cover 9:16 (khoảng giây thứ 2-3)
+    cover_9x16 = run_dir / "cover_9x16.jpg"
+    try:
+        cmd_c916 = [
+            ff, "-y",
+            "-ss", "00:00:03.000",
+            "-i", str(final_video),
+            "-vframes", "1",
+            "-q:v", "2",
+            str(cover_9x16),
+        ]
+        res = subprocess.run(cmd_c916, cwd=str(run_dir), capture_output=True, timeout=15)
+        if res.returncode == 0 and cover_9x16.exists():
+            bundle_files["cover_9x16"] = str(cover_9x16)
+            print(f"   ├─ Cover 9:16   : {cover_9x16.name}")
+    except Exception as e:
+        print(f"   ⚠️ Không thể tạo cover 9:16 ({e})")
+
+    # 2. Tạo Thumbnail 16:9
+    thumb_16x9 = run_dir / "thumbnail_16x9.jpg"
+    try:
+        cmd_t169 = [
+            ff, "-y",
+            "-ss", "00:00:03.000",
+            "-i", str(final_video),
+            "-vframes", "1",
+            "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black",
+            "-q:v", "2",
+            str(thumb_16x9),
+        ]
+        res = subprocess.run(cmd_t169, cwd=str(run_dir), capture_output=True, timeout=15)
+        if res.returncode == 0 and thumb_16x9.exists():
+            bundle_files["thumbnail_16x9"] = str(thumb_16x9)
+            print(f"   ├─ Thumb 16:9   : {thumb_16x9.name}")
+    except Exception as e:
+        print(f"   ⚠️ Không thể tạo thumb 16:9 ({e})")
+
+    # 3. Tạo file Phụ đề rời chuẩn subtitles.srt
+    srt_file = run_dir / "subtitles.srt"
+    try:
+        def _to_srt_time(sec: float) -> str:
+            ms = int(round((sec - int(sec)) * 1000))
+            s = int(sec) % 60
+            m = (int(sec) // 60) % 60
+            h = int(sec) // 3600
+            return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+        srt_lines = []
+        for idx, t in enumerate(timings, 1):
+            start_str = _to_srt_time(t["start_sec"])
+            end_str = _to_srt_time(t["end_sec"])
+            txt = t.get("text", "").strip()
+            srt_lines.append(f"{idx}\n{start_str} --> {end_str}\n{txt}\n")
+
+        srt_file.write_text("\n".join(srt_lines), encoding="utf-8")
+        bundle_files["subtitles_srt"] = str(srt_file)
+        print(f"   ├─ Subtitles SRT: {srt_file.name}")
+    except Exception as e:
+        print(f"   ⚠️ Không thể tạo subtitles.srt ({e})")
+
+    # 4. Tạo Caption đăng tải tối ưu SEO & Hashtags
+    caption_file = run_dir / "caption.txt"
+    try:
+        hashtags = [
+            "#khoahoc", "#khampha", "#bimat", "#tailieu", "#lichsu",
+            "#mystery", "#documentary", "#learnontiktok", "#xuhuong",
+        ]
+        if arch_cfg and arch_cfg.get("domain_expert"):
+            exp = arch_cfg["domain_expert"].split("_")[0]
+            hashtags.append(f"#{exp}")
+
+        caption_content = (
+            f"🎬 {title}\n\n"
+            f"📌 {summary}\n\n"
+            f"💡 Xem trọn vẹn những bí mật và nghịch lý chưa từng được công bố trong video hôm nay.\n\n"
+            f"{' '.join(hashtags)}\n"
+        )
+        caption_file.write_text(caption_content, encoding="utf-8")
+        bundle_files["caption"] = str(caption_file)
+        print(f"   ├─ Caption Post : {caption_file.name}")
+    except Exception as e:
+        print(f"   ⚠️ Không thể tạo caption.txt ({e})")
+
+    # 5. Tạo Credits & Bản quyền
+    credits_file = run_dir / "credits.txt"
+    try:
+        credits_text = (
+            f"=== BẢN QUYỀN & TƯ LIỆU THAM KHẢO ===\n"
+            f"Tác phẩm: {title}\n"
+            f"Sản xuất tự động bởi: wav2video (Architect Prompt Studio)\n"
+            f"Visual Footage: Fair Use Documentary & YouTube Creative Commons / Archive\n"
+            f"Voiceover: AI Synthetic Neural Narration\n"
+            f"Architect Model: {arch_cfg.get('narrative_model', 'deep_dive_documentary') if arch_cfg else 'Standard'}\n"
+        )
+        credits_file.write_text(credits_text, encoding="utf-8")
+        bundle_files["credits"] = str(credits_file)
+        print(f"   ├─ Credits File : {credits_file.name}")
+    except Exception as e:
+        print(f"   ⚠️ Không thể tạo credits.txt ({e})")
+
+    # 6. Metadata JSON
+    meta_file = run_dir / "post_metadata.json"
+    try:
+        meta_dict = {
+            "title": title,
+            "topic_summary_vn": summary,
+            "num_sections": len(sections),
+            "bundle_files": bundle_files,
+            "architect_config": arch_cfg or {},
+        }
+        meta_file.write_text(json.dumps(meta_dict, ensure_ascii=False, indent=2), encoding="utf-8")
+        bundle_files["post_metadata"] = str(meta_file)
+        print(f"   └─ Metadata JSON: {meta_file.name}")
+    except Exception as e:
+        print(f"   ⚠️ Không thể tạo post_metadata.json ({e})")
+
+    return bundle_files
+
+
 # =====================================================================
 # 7. HÀM CHÍNH ĐIỀU PHỐI (LINEAR PIPELINE — ZERO GRAPH LIBRARIES)
 # =====================================================================
@@ -1192,6 +1527,9 @@ def run_broll_pipeline(
     sub_style: str = "none",
     output_dir: Optional[str] = None,
     script_file: Optional[str] = None,
+    narrative_model: str = "auto",
+    domain_expert: str = "auto",
+    visual_ui_model: str = "auto",
 ) -> Dict[str, Any]:
     """
     Điểm vào duy nhất cho chế độ B-Roll (Cắt video có sẵn/tự lấy + ghép Audio 3-5 phút + Subtitles).
@@ -1262,6 +1600,9 @@ def run_broll_pipeline(
             script_data = generate_broll_script(
                 topic=topic,
                 duration_mins=duration_mins,
+                narrative_model=narrative_model,
+                domain_expert=domain_expert,
+                visual_ui_model=visual_ui_model,
             )
         (run_dir / "broll_script.json").write_text(
             json.dumps(script_data, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -1277,22 +1618,38 @@ def run_broll_pipeline(
         )
         queries = script_data.get("broll_search_queries", [])
 
-    # BƯỚC 3: Tự động tìm & tải B-roll footage (hoặc lấy từ tham số người dùng đưa vào)
-    footage_files = fetch_broll_footage(
-        search_queries=queries,
-        run_dir=run_dir,
-        custom_footage=footage,
-        min_total_duration_sec=total_audio_sec,
-        topic=topic,
-        aspect_ratio=aspect_ratio,
-    )
+    # Trích xuất visual_ui_model từ script_data nếu có
+    arch_cfg = script_data.get("architect_config")
+    v_ui = arch_cfg.get("visual_ui_model", "") if arch_cfg else visual_ui_model
 
-    # BƯỚC 4: Dựng & Cắt các đoạn B-roll 3-5s ghép liên tiếp phủ kín thời lượng audio
+    # BƯỚC 3: Tự động tìm & tải B-roll footage (hoặc lấy từ tham số người dùng đưa vào)
+    all_sections_have_media = bool(sections) and all(
+        (s.get("media_path") or s.get("custom_media") or s.get("media") or "")
+        and Path(str(s.get("media_path") or s.get("custom_media") or s.get("media"))).is_file()
+        for s in sections
+    )
+    if all_sections_have_media:
+        print("\n🎬 [B-Roll Director] Tất cả phân cảnh đều đã có Media tùy chọn. Bỏ qua tải B-roll ngoài.")
+        footage_files = []
+    else:
+        footage_files = fetch_broll_footage(
+            search_queries=queries,
+            run_dir=run_dir,
+            custom_footage=footage,
+            min_total_duration_sec=total_audio_sec,
+            topic=topic,
+            aspect_ratio=aspect_ratio,
+            visual_ui_style=v_ui,
+        )
+
+    # BƯỚC 4: Dựng & Cắt các đoạn B-roll ghép liên tiếp phủ kín thời lượng audio
     merged_video = assemble_broll_video(
         footage_files=footage_files,
         total_duration_sec=total_audio_sec,
         run_dir=run_dir,
         aspect_ratio=aspect_ratio,
+        sections=sections,
+        timings=timings,
     )
 
     # BƯỚC 5: Mux hoàn thiện video, audio & ép phụ đề TikTok
@@ -1304,6 +1661,15 @@ def run_broll_pipeline(
         run_dir=run_dir,
         aspect_ratio=aspect_ratio,
         sub_style=sub_style,
+    )
+
+    # BƯỚC 6: Khởi tạo gói ấn phẩm đa kênh (Omnichannel Bundle)
+    bundle_files = export_omnichannel_bundle(
+        final_video=final_video,
+        script_data=script_data,
+        timings=timings,
+        run_dir=run_dir,
+        arch_cfg=arch_cfg,
     )
 
     manifest = {
@@ -1318,6 +1684,9 @@ def run_broll_pipeline(
         "audio_path": str(wav_path),
         "footage_sources": [str(f.name) for f in footage_files],
         "num_sections": len(sections),
+        "omnichannel_bundle": bundle_files,
+        "architect_config": arch_cfg or {},
+        "routing_decision": script_data.get("routing_decision") or {},
     }
     (run_dir / "broll_manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"

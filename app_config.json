@@ -1,10 +1,12 @@
 {
-  "topic": "Bí mật lăng mộ Tần Thủy Hoàng",
+  "topic": "[Olympia 14] Tiếng Chuông Đồng Hồ Điểm Giờ: 12 Giờ Mất 60 Giây? Cú Lừa 90% Mắc Bẫy",
   "duration_mins": 3.0,
-  "voice": "vanthanhthu",
-  "aspect": "9:16",
-  "sub_style": "none",
+  "voice": "gen_z",
+  "aspect": "16:9",
+  "sub_style": "tiktok_yellow",
   "footage": "",
-  "script_file": ""
+  "script_file": "E:/KHDN/Work/1-idea/xay-dung-video/wav2video/workspace/olympia_math_logic/olympia_01_tieng_chuong_dong_ho.json",
+  "narrative": "hook_retain_payoff",
+  "expert": "macro_financial_analyst",
+  "ui": "editorial_mixed_media"
 }
-
