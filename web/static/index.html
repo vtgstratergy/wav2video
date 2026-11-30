@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wav2vid Studio</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark"></span>
+      <span class="brand-name">wav2vid</span>
+      <span class="brand-sub">Studio</span>
+    </div>
+    <div class="engine" id="engine">Đang kết nối…</div>
+  </header>
+
+  <main class="layout">
+    <section class="panel form-panel">
+      <h1>Tạo video tài liệu</h1>
+      <p class="lede">Nhập chủ đề, chọn giọng đọc và tỉ lệ khung hình. Pipeline tự viết kịch bản, lồng tiếng, tìm B-roll và dựng thành phẩm.</p>
+
+      <form id="job-form" autocomplete="off">
+        <label class="field">
+          <span class="field-label">Chủ đề video</span>
+          <textarea id="topic" rows="3" placeholder="Ví dụ: Bí ẩn bãi đá Stonehenge" required></textarea>
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="field-label">Thời lượng <output id="duration-out">3 phút</output></span>
+            <input type="range" id="duration" min="0.5" max="10" step="0.5" value="3">
+          </label>
+          <div class="field">
+            <span class="field-label">Tỉ lệ khung hình</span>
+            <div class="segmented" id="aspect-group" role="group" aria-label="Tỉ lệ khung hình"></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <label class="field">
+            <span class="field-label">Giọng đọc</span>
+            <select id="voice"></select>
+          </label>
+          <label class="field">
+            <span class="field-label">Phụ đề</span>
+            <select id="sub_style"></select>
+          </label>
+        </div>
+
+        <details class="advanced">
+          <summary>Tuỳ chọn nâng cao</summary>
+          <div class="grid-2">
+            <label class="field">
+              <span class="field-label">Mô hình dẫn chuyện</span>
+              <select id="narrative"></select>
+            </label>
+            <label class="field">
+              <span class="field-label">Chuyên gia dẫn dắt</span>
+              <select id="expert"></select>
+            </label>
+            <label class="field">
+              <span class="field-label">Quy chuẩn thị giác</span>
+              <select id="ui"></select>
+            </label>
+          </div>
+        </details>
+
+        <button type="submit" class="primary" id="submit-btn">Tạo video</button>
+      </form>
+    </section>
+
+    <section class="panel run-panel">
+      <div class="run-head">
+        <h2>Tiến độ</h2>
+        <button type="button" class="ghost" id="cancel-btn" hidden>Huỷ</button>
+      </div>
+
+      <div class="progress"><div class="bar" id="bar"></div></div>
+      <div class="run-meta">
+        <span id="step-label">Chưa có tác vụ</span>
+        <span id="pct-label">0%</span>
+      </div>
+
+      <pre class="log" id="log">Nhật ký pipeline sẽ hiện ở đây…</pre>
+
+      <div class="outputs" id="outputs"></div>
+
+      <div class="recent">
+        <h3>Video gần đây</h3>
+        <ul id="recent-list" class="recent-list"><li class="empty">Chưa có video nào.</li></ul>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
